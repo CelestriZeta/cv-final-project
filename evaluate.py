@@ -1,5 +1,6 @@
 """Re-evaluate a full training checkpoint on its original validation split."""
 import argparse
+import csv
 import hashlib
 import json
 from pathlib import Path
@@ -50,7 +51,13 @@ def main():
         with torch.autocast(device, enabled=device == "cuda"):
             scores.append(model(x.to(device)).float().cpu())
         labels.append(y)
-    report = summarize(torch.cat(scores), torch.cat(labels))
+    logits = torch.cat(scores)
+    report = summarize(logits, torch.cat(labels))
+    with args.checkpoint.with_suffix(".val.csv").open("w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["path", "label", "logit"])
+        for (path, label), score in zip(val, logits.tolist(), strict=True):
+            writer.writerow([path, label, score])
     report.update(epoch=state["epoch"], device=device)
     print(json.dumps(report, indent=2))
     args.checkpoint.with_suffix(".eval.json").write_text(json.dumps(report, indent=2))

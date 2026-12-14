@@ -70,6 +70,18 @@ python evaluate.py outputs/compact224/best.pt
 
 在 ml 环境中执行 `python predict.py outputs/rgb224/best.pt`。脚本从 `test.zip` 按模板顺序读取图片，使用验证时的缩放方式和 0.5 阈值，在本地生成 `submissions/submission.csv`。已有文件不会被覆盖，其他实验请用 `--output submissions/新文件名.csv`。生成预测与向 Kaggle 上传是两个独立步骤。
 
+## 分布复核与相对纹理模型
+
+使用 ml 环境，在项目根目录执行以下命令。需要原始 ZIP、模板、训练标签和 RGB 最佳权重。第一步生成逐图验证分数，第二步扫描 9,000 张图片。数据不变时可复用缓存，直接运行第三步。
+
+```powershell
+python evaluate.py outputs/rgb224/best.pt
+python distribution.py
+python texture_model.py
+```
+
+生成 [实验报告](outputs/texture_report.json)、[相对纹理模型](outputs/robust.joblib) 和 [候选预测](outputs/robust_candidate.csv)。输出仅保存在本地。方法、诊断与局限见[分布分析](docs/DISTRIBUTION.md)。
+
 ## 传统纹理基线
 
 ```powershell

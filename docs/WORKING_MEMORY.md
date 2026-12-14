@@ -1,6 +1,6 @@
 # 项目工作记忆
 
-更新于 2026-12-14。RGB 已早停并完成复评。compact 已通过流程检查，尚未全量训练。
+更新于 2026-12-14。RGB 推理已复核，新增相对纹理分类器，见[分布分析](DISTRIBUTION.md)。compact 尚未全量训练。
 
 ## 当前状态
 
@@ -8,7 +8,8 @@
 - 已有[五折评估入口](../texture_probe.py)、[四种分类模型](../ai_detection/models/detector.py)、[训练入口](../train.py)和[预测脚本](../predict.py)。
 - RGB 第 13 轮最佳权重已生成 submissions/submission.csv，模板顺序和 1,000 行校验通过，预测真实 736、AI 264。Kaggle CLI 位于项目 .venv。2026-12-14 已提交一次，编号 59865783，状态 COMPLETE，公开分数 0.49600，比本地验证低 29.65 个百分点。后续优先复核推理一致性和数据分布，未经授权不要再次提交。
 - 本机已用 Conda 环境 `ml`（Python 3.12）验证，原始数据在 `data/ai_detection/`，可直接读取 ZIP。其他环境按 [README](../README.md) 准备。
-- 最近 8 项单元测试通过。使用清单版本全量训练集，128 位 dHash 距离 ≤ 4 得到 8,000 组，未检出近重复。种子 42，训练 6,400、验证 1,600，各自类别均衡。
+- 最近 10 项单元测试通过。使用清单版本全量训练集，128 位 dHash 距离 ≤ 4 得到 8,000 组，未检出近重复。种子 42，训练 6,400、验证 1,600，各自类别均衡。
+- RGB 重跑提交哈希一致。robust 在固定验证集答对 1,486/1,600，矩阵 [[737,63],[51,749]]。三种子平坦图压力测试均值 87.31%。模型 outputs/robust.joblib 重新加载后复现 outputs/robust_candidate.csv，预测真实 741、AI 259，与 RGB 有 315 个不同预测。未提交。来源 AUC 0.952，域差异仍待解决。
 - RTX 4060 8 GB 上用默认种子 42、224 输入、批量 32 测通 `python train.py --model dual --run outputs/check_dual --smoke --epochs 2 --stop-after 1` 和 `python train.py --run outputs/check_dual --resume --workers 0`。另跑 RGB 一轮小样本检查。两个模型均将 32 张验证图片全部判为真实，不能用于性能比较。
 - RGB 基线使用 1c47537、清单版本数据、固定划分、种子 42、224 输入、批量 32。python train.py --model rgb --run outputs/rgb224 --device cuda 在第 19 轮早停。第 13 至 19 轮训练准确率 81.00% → 88.42%，验证准确率 79.25% → 78.69%，验证损失 0.459 → 0.565，提示过拟合。
 - python evaluate.py outputs/rgb224/best.pt 在原验证集复现第 13 轮 1268/1600，矩阵 [[638,162],[170,630]]。真实与 AI 的精确率、召回率、F1 分别为 78.96/79.75/79.35% 和 79.55/78.75/79.15%。预测置信度低于 0.7 的 404 张中有 161 张错误。详情见 outputs/rgb224/best.eval.json。
@@ -28,7 +29,7 @@
 
 ## 下一步建议
 
-1. 按 README 全量训练 compact，固定条件对比 RGB 的 79.25% 和两类召回率。E0 的抽样五折与此划分不同，横向比较前需重跑。
+1. 优先验证重采样和压缩变化下的泛化能力，比较 combined 与 robust。候选预测尚无 Kaggle 成绩，不要重复上传 RGB。
 2. 固定划分比较 residual 与 dual，再复测训练种子和分辨率。
 3. 课程依据可回查 Lecture 2 第 42–55 页（滤波与纹理）、Lecture 4 第 87–89 页（EfficientNet）和 Lecture 7 第 36–45 页（数据偏差）。
 
