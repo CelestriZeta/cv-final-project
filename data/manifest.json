@@ -1,0 +1,31 @@
+{
+  "repository": "emiliiia/ai_detection",
+  "revision": "815319ff253dce73b08e4e7c19f5e857127bf0df",
+  "files": [
+    {
+      "path": ".gitattributes",
+      "bytes": 2504,
+      "git_blob_sha1": "bed0738c7eeb449bca98b5d2f33c89a1ee56349a"
+    },
+    {
+      "path": "sample_submission.csv",
+      "bytes": 16015,
+      "git_blob_sha1": "8357d07d1d5e5bc72bb6f53cdee56f89815d35a9"
+    },
+    {
+      "path": "test.zip",
+      "bytes": 439868211,
+      "sha256": "2157bdb1528e0c7d850c0af90dd29c05bada1f45d60bdfb04e1364298f8ba0f7"
+    },
+    {
+      "path": "train.zip",
+      "bytes": 4447836653,
+      "sha256": "3f046c152b07bc33715c862147254e297e9063f26153882c81cb7b9f9b85f6ac"
+    },
+    {
+      "path": "train_labels.csv",
+      "bytes": 368026,
+      "git_blob_sha1": "1afe459cdeb3ac10ed78c8973bc38b25fbbd520a"
+    }
+  ]
+}
