@@ -4,7 +4,8 @@ import torch
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
 
-from ai_detection.models.detector import Detector
+from ai_detection.models.detector import Detector, TexturePool
+from evaluate import summarize
 from ai_detection.split import partition
 from train import epoch
 
@@ -23,7 +24,7 @@ class TrainingTests(unittest.TestCase):
 
     def test_modes(self):
         x = torch.rand(2, 3, 64, 64)
-        for mode in ("rgb", "residual", "dual"):
+        for mode in ("rgb", "residual", "dual", "compact"):
             with self.subTest(mode=mode):
                 model = Detector(mode)
                 output = model(x)
@@ -33,6 +34,19 @@ class TrainingTests(unittest.TestCase):
                     if branch is not None:
                         grad = next(branch.parameters()).grad
                         self.assertTrue(torch.isfinite(grad).all())
+
+    def test_texture_pool(self):
+        x = torch.tensor([[[[0., 2.]], [[1., 1.]]]], requires_grad=True)
+        out = TexturePool()(x)
+        torch.testing.assert_close(out, torch.tensor([[1., 1., 1., .001]]))
+        out.sum().backward()
+        self.assertTrue(torch.isfinite(x.grad).all())
+
+    def test_report(self):
+        report = summarize(torch.tensor([-1., 0., 2., -3., 1.]), torch.tensor([0, 1, 0, 1, 1]))
+        self.assertEqual(report["matrix"], [[1, 1], [1, 2]])
+        self.assertAlmostEqual(report["ai"]["f1"], 2 / 3)
+        self.assertEqual(report["confidence_from_0.9"], {"n": 1, "errors": 1})
 
     def test_confusion(self):
         data = TensorDataset(torch.tensor([-1., 0., 2., -3., 1.]), torch.tensor([0, 1, 0, 1, 1]))

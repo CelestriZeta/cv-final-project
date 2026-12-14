@@ -18,7 +18,7 @@ from ai_detection.split import load_split
 def parse_args():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--run", type=Path, required=True, help="New output directory or existing run with --resume")
-    p.add_argument("--model", choices=["rgb", "residual", "dual"], default="rgb")
+    p.add_argument("--model", choices=["rgb", "residual", "dual", "compact"], default="rgb")
     p.add_argument("--size", type=int, default=224)
     p.add_argument("--batch-size", type=int, default=32)
     p.add_argument("--epochs", type=int, default=30)

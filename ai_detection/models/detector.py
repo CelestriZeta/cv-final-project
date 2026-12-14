@@ -4,20 +4,33 @@ from torchvision.models import efficientnet_b0
 from torchvision.transforms.functional import gaussian_blur
 
 
+class TexturePool(nn.Module):
+    """Summarize channel response strength and spatial variation in FP32."""
+
+    def forward(self, x):
+        variance, mean = torch.var_mean(x.float(), dim=(-2, -1), correction=0)
+        return torch.cat([mean, (variance + 1e-6).sqrt()], dim=1)
+
+
 class Detector(nn.Module):
     """One logit per RGB image in [0, 1]."""
 
     def __init__(self, mode="rgb"):
         super().__init__()
-        if mode not in ("rgb", "residual", "dual"):
+        if mode not in ("rgb", "residual", "dual", "compact"):
             raise ValueError(mode)
         width = 0
         self.rgb = self.detail = None
-        if mode != "residual":
+        if mode == "compact":
+            # Stop before stride 32. At 224 px the output is 112 x 14 x 14.
+            trunk = efficientnet_b0(weights=None).features[:6]
+            self.rgb = nn.Sequential(trunk, TexturePool())
+            width = 112 * 2
+        elif mode != "residual":
             self.rgb = efficientnet_b0(weights=None)
             width = self.rgb.classifier[1].in_features
             self.rgb.classifier = nn.Identity()
-        if mode != "rgb":
+        if mode in ("residual", "dual"):
             layers = []
             channels = 3
             for out in (32, 64, 128, 192):
