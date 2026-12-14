@@ -2,14 +2,46 @@ import unittest
 from types import SimpleNamespace
 
 import numpy as np
+import cv2
 import torch
+from contextlib import redirect_stdout
+from io import StringIO
 
 from confirm_fusion import comparison
-from deep_features import tokens
-from fusion import Head, average, paired_delta
+from crosscheck import strata
+from deep_features import decode, tokens
+from fusion import Head, average, paired_delta, report
 
 
 class FusionTests(unittest.TestCase):
+    def test_strata_partition(self):
+        values = np.array([7, 2, 3, 1, 7, 4, 5, 2])
+        groups = strata(values)
+        self.assertEqual([len(g) for g in groups], [2]*4)
+        joined = np.concatenate(groups)
+        np.testing.assert_array_equal(np.sort(joined), np.arange(8))
+        np.testing.assert_array_equal(values[joined], np.sort(values))
+
+    def test_scale_and_rgb(self):
+        bgr = np.full((512, 512, 3), (100, 80, 20), dtype=np.uint8)
+        raw = cv2.imencode(".png", bgr)[1].tobytes()
+        for size in (224, 336):
+            image = decode((raw, "full", 0, size))
+            self.assertEqual(image.shape, (size, size, 3))
+            np.testing.assert_array_equal(image[0, 0], [20, 80, 100])
+
+    def test_reference_and_image_weighting(self):
+        rows = [("a", 0), ("b", 1)]
+        views = {"full": rows, "jpeg": rows, "blur": rows[:1]}
+        old = {"full": [.1, .8], "jpeg": [.9, .9], "blur": [.1]}
+        new = {**old, "jpeg": [.1, .9]}
+        scores = {n: {k: np.array(v) for k, v in d.items()}
+                  for n, d in [("new", new), ("old", old)]}
+        with redirect_stdout(StringIO()):
+            results = report(scores, views, reference_name="old")
+        self.assertEqual(results["old"]["joint"], .875)
+        self.assertEqual(results["new"]["delta_ci"][0], .125)
+
     def test_pooling_excludes_cls_from_patch_statistics(self):
         hidden = torch.tensor([[[10.], [1.], [3.]]])
         def fake(**kwargs):

@@ -64,18 +64,24 @@ def tokens(net, x):
 
 
 def decode(item):
-    raw, view, i = item
+    raw, view, i, size = item
     img = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
     if view not in ("train", "full", "test"):
         img = transform(img, view, i+42 if view == "mixed" else None)
-    return cv2.resize(img, (224, 224), interpolation=cv2.INTER_AREA)[:, :, ::-1]
+    return cv2.resize(img, (size, size), interpolation=cv2.INTER_AREA)[:, :, ::-1]
 
 
 @torch.inference_mode()
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--dino", action="store_true")
+    parser.add_argument("--flip", action="store_true", help="Cache horizontal flips separately")
+    parser.add_argument("--batch-size", type=int, default=64)
+    parser.add_argument("--size", type=int, choices=(224, 336), default=224)
+    parser.add_argument("--views", nargs="+", help="Limit extraction to named views")
     args = parser.parse_args()
+    if args.batch_size < 1:
+        parser.error("batch-size must be positive")
     cv2.setNumThreads(1)
     ROOT.mkdir(exist_ok=True, parents=True)
     device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -88,7 +94,12 @@ def main():
     std = torch.tensor([.229, .224, .225], device=device)
     with ThreadPoolExecutor(6) as workers:
         for view, rows in rows_by_view().items():
-            dest = ROOT / (("dino_" if args.dino else "") + view + ".npz")
+            if args.views and view not in args.views:
+                continue
+            prefix = ("dino_" if args.dino else "") + ("flip_" if args.flip else "")
+            if args.size != 224:
+                prefix += f"{args.size}_"
+            dest = ROOT / (prefix + view + ".npz")
             paths = [p for p, _ in rows]
             if dest.exists():
                 with np.load(dest) as cache:
@@ -97,11 +108,14 @@ def main():
                 continue
             results = {name: [] for name in nets}
             with ZipFile(DATA_DIR / ("test.zip" if view == "test" else "train.zip")) as archive:
-                for start in range(0, len(paths), 64):
-                    jobs = [(archive.read(p), view, i) for i, p in enumerate(paths[start:start+64], start)]
+                for start in range(0, len(paths), args.batch_size):
+                    jobs = [(archive.read(p), view, i, args.size)
+                            for i, p in enumerate(paths[start:start+args.batch_size], start)]
                     images = np.stack(list(workers.map(decode, jobs)))
                     x = torch.from_numpy(images).to(device)
                     x = ((x / 255. - mean) / std).permute(0, 3, 1, 2)
+                    if args.flip:
+                        x = x.flip(3)
                     with torch.autocast(device, enabled=device == "cuda"):
                         for name, net in nets.items():
                             encode = tokens if args.dino else pool

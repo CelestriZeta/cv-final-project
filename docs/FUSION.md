@@ -1,5 +1,34 @@
 # DINOv2 与增强纹理模型融合
 
+## 当前推荐版本 · 336 像素
+
+保留 50% 纹理模型和 50% DINOv2-Small 概率融合，只把 DINOv2 输入从 224 改为 336 并重新拟合三个分类头。每张图片的图像块由 256 增至 576，增加了提取特征的计算量。无需在推理时同时跑两个分辨率。
+
+| 方案 | 固定验证集原图 | 综合 | 四组留出原图 | 四组留出缩放压缩 |
+| --- | ---: | ---: | ---: | ---: |
+| 原 224 | 97.125% | 95.64% | 96.27% | 92.73% |
+| 224 水平翻转平均 | 97.000% | 95.39% | 未复测 | 未复测 |
+| 224、336、纹理三路等权 | 97.063% | 95.92% | 96.69% | 93.45% |
+| 336 与纹理等权 | 97.875% | 96.33% | 97.22% | 93.31% |
+
+固定验证集错 34 张，含 23 张真实照片和 11 张 AI 图片。相对 224 版纠正 20 张、新增 8 张错误。三次单头与纹理融合的准确率为 97.81%、97.69%、98.00%。
+
+将原训练集 6,400 张按水平相邻灰度相同比例升序排列，均分四组，每次完整排除一组及其增强版本，用其余 4,800 张重拟合纹理分类器和两种分辨率的分类头。四组原图分别净多答对 13、19、10、19 张，共 61 张。按图配对重采样 5,000 次，原图提升 0.95 个百分点（95% 区间 0.64–1.27），缩放压缩提升 0.58 个百分点（0.11–1.03）。区间仅反映固定预测下的样本波动，未计入各折训练集重叠、模型选择和未知来源变化。双尺度在部分压缩测试表现略好，整体优先单尺度 336。
+
+完成下方 224 基线后运行以下命令。翻转特征只用于消融比较。复测会重新拟合临时模型，不覆盖正式权重。
+
+```powershell
+python deep_features.py --dino --flip --batch-size 32 --views full jpeg resize blur chain double test
+python deep_features.py --dino --size 336 --batch-size 32
+python refine.py
+python refine.py --reload
+python crosscheck.py
+```
+
+在 `outputs/fusion/` 下，当前候选为 `dino336_candidate.csv`，三份分类头为 `dino_336_{42,17,91}.pt`。指标见 `refined_report.json` 和 `crosscheck.json`。旧版候选文件保留用于对照。
+
+## 224 像素基线
+
 2026-12-14，仅在本地评估。上一次线上成绩 64.50% 属于 Augmented Ensemble。新模型使用外部预训练权重，课程材料尚未明确其参赛许可。
 
 ## 模型与选择依据
@@ -44,4 +73,4 @@ python confirm_fusion.py
 
 可选对照实验先运行 `python deep_features.py` 提取 torchvision ConvNeXt-Tiny、ResNet-50 的 ImageNet V1 特征，再运行 `python fusion.py --cnn-only` 和 `python fusion.py`。缓存按视图和路径顺序匹配，改变图像、预处理或编码器时请另存旧缓存并重新提取。
 
-结果在 `outputs/fusion/`。推荐的本地候选文件为 `dino_texture_candidate.csv`，预测真实 509、AI 491。三个分类头为 `dino_42.pt`、`dino_17.pt`、`dino_91.pt`，纹理分支为 `outputs/augmented.joblib`。逐项指标见 `dino_texture_report.json`，权重复核和变更划分复测见 `verified.json`、`confirmation.json`。各命令均不提交 Kaggle。
+结果在 `outputs/fusion/`。224 基线文件为 `dino_texture_candidate.csv`，预测真实 509、AI 491。三个分类头为 `dino_42.pt`、`dino_17.pt`、`dino_91.pt`，纹理分支为 `outputs/augmented.joblib`。逐项指标见 `dino_texture_report.json`，权重复核和变更划分复测见 `verified.json`、`confirmation.json`。各命令均不提交 Kaggle。

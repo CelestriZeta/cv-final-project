@@ -104,11 +104,12 @@ def paired_delta(diff):
     return [diff.mean(), *np.quantile(np.concatenate(draws), [.025, .975])]
 
 
-def report(scores, views):
+def report(scores, views, reference_name="texture"):
     # Average transformed versions within each image before bootstrapping.
     paths = [p for p, _ in views["full"]]
     results = {}
-    for name, preds in scores.items():
+    for name in [reference_name, *[n for n in scores if n != reference_name]]:
+        preds = scores[name]
         ok = {}
         for key, prob in preds.items():
             if key == "test":
@@ -122,7 +123,7 @@ def report(scores, views):
         if not np.isfinite(changed).all():
             raise ValueError("Missing stress images")
         joint = (clean + changed) / 2
-        if name == "texture":
+        if name == reference_name:
             reference = joint
         results[name] = {k: v.mean() for k, v in ok.items()}
         results[name].update(joint=joint.mean(), delta_ci=paired_delta(joint - reference))
