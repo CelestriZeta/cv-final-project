@@ -4,6 +4,10 @@
 
 接续开发时先读 [Agent 协作约定](AGENTS.md)和[项目工作记忆](docs/WORKING_MEMORY.md)，了解已完成的实验和下一步建议。
 
+## 当前推荐的本地模型
+
+[DINOv2 与纹理融合](docs/FUSION.md)在固定验证集上达到 97.125%，已完成重新划分复测和候选文件校验。仅做了本地实验，参赛前需确认课程允许外部预训练权重。下文 CNN 及纹理基线为对照实验。
+
 ## 快速开始
 
 在项目根目录运行以下命令。本机已有 Conda 环境 `ml`，激活后可跳过安装。已验证 Python 3.12、PyTorch 2.13.0+cu126、torchvision 0.28.0+cu126。新环境请先装与硬件匹配的 PyTorch 和 torchvision。

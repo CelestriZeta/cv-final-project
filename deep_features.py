@@ -1,0 +1,121 @@
+"""Cache frozen ImageNet feature statistics for paired fusion experiments."""
+import argparse
+import csv
+import hashlib
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from zipfile import ZipFile
+
+import cv2
+import numpy as np
+import torch
+from torch import nn
+from torchvision import models
+
+from ai_detection.data import DATA_DIR
+from ai_detection.split import load_split
+from stress import paired_rows, transform
+
+ROOT = Path("outputs/fusion")
+BACKBONES = ("convnext", "resnet")
+
+
+def rows_by_view():
+    train, val = load_split()
+    with (DATA_DIR / "sample_submission.csv").open() as file:
+        test = [("dataset/test/" + r["image_id"], None) for r in csv.DictReader(file)]
+    return {"train": train, "mixed": train, "full": val,
+            **{k: paired_rows(val) for k in ("jpeg", "resize", "blur")},
+            **{k: paired_rows(val, True) for k in ("chain", "double")}, "test": test}
+
+
+def encoders(dino):
+    if dino:
+        from transformers import Dinov2Model
+        folder = Path("checkpoints/dinov2-small")
+        digest = hashlib.sha256((folder / "model.safetensors").read_bytes()).hexdigest()
+        if digest != "ae1e99fcefd534ed978cdeb8326f08030c96e28b7a81ffcbc98a857c84d14be1":
+            raise ValueError("Unexpected DINOv2 weights")
+        return {"dino": Dinov2Model.from_pretrained(str(folder), local_files_only=True)}
+    conv = models.convnext_tiny(weights=models.ConvNeXt_Tiny_Weights.IMAGENET1K_V1)
+    res = models.resnet50(weights=models.ResNet50_Weights.IMAGENET1K_V1)
+    return {"convnext": nn.Sequential(*[conv.features[i:i+2] for i in range(0, 8, 2)]),
+            "resnet": nn.Sequential(nn.Sequential(res.conv1, res.bn1, res.relu, res.maxpool, res.layer1),
+                                    res.layer2, res.layer3, res.layer4)}
+
+
+def pool(net, x):
+    parts = []
+    for layer in net:
+        x = layer(x)
+        var, mean = torch.var_mean(x.float(), dim=(-2, -1), correction=0)
+        parts.extend([mean, (var + 1e-6).sqrt()])
+    return torch.cat(parts, dim=1)
+
+
+def tokens(net, x):
+    states = net(pixel_values=x, output_hidden_states=True).hidden_states
+    parts = []
+    for layer in (3, 6, 9, 12):
+        h = states[layer].float()
+        var, mean = torch.var_mean(h[:, 1:], dim=1, correction=0)
+        parts.extend([h[:, 0], mean, (var + 1e-6).sqrt()])
+    return torch.cat(parts, dim=1)
+
+
+def decode(item):
+    raw, view, i = item
+    img = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
+    if view not in ("train", "full", "test"):
+        img = transform(img, view, i+42 if view == "mixed" else None)
+    return cv2.resize(img, (224, 224), interpolation=cv2.INTER_AREA)[:, :, ::-1]
+
+
+@torch.inference_mode()
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dino", action="store_true")
+    args = parser.parse_args()
+    cv2.setNumThreads(1)
+    ROOT.mkdir(exist_ok=True, parents=True)
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    nets = encoders(args.dino)
+    for net in nets.values():
+        net.eval().to(device)
+        if not args.dino:
+            net.to(memory_format=torch.channels_last)
+    mean = torch.tensor([.485, .456, .406], device=device)
+    std = torch.tensor([.229, .224, .225], device=device)
+    with ThreadPoolExecutor(6) as workers:
+        for view, rows in rows_by_view().items():
+            dest = ROOT / (("dino_" if args.dino else "") + view + ".npz")
+            paths = [p for p, _ in rows]
+            if dest.exists():
+                with np.load(dest) as cache:
+                    if cache["paths"].tolist() != paths:
+                        raise ValueError(f"Stale cache {dest}")
+                continue
+            results = {name: [] for name in nets}
+            with ZipFile(DATA_DIR / ("test.zip" if view == "test" else "train.zip")) as archive:
+                for start in range(0, len(paths), 64):
+                    jobs = [(archive.read(p), view, i) for i, p in enumerate(paths[start:start+64], start)]
+                    images = np.stack(list(workers.map(decode, jobs)))
+                    x = torch.from_numpy(images).to(device)
+                    x = ((x / 255. - mean) / std).permute(0, 3, 1, 2)
+                    with torch.autocast(device, enabled=device == "cuda"):
+                        for name, net in nets.items():
+                            encode = tokens if args.dino else pool
+                            results[name].append(encode(net, x).cpu().numpy())
+                    if start % 1280 == 0:
+                        print(view, start, len(paths), flush=True)
+            arrays = {name: np.concatenate(values) for name, values in results.items()}
+            if not all(np.isfinite(a).all() for a in arrays.values()):
+                raise ValueError(view)
+            tmp = dest.with_suffix(".tmp.npz")
+            np.savez(tmp, paths=paths, **arrays)
+            tmp.replace(dest)
+            print("Saved", view, flush=True)
+
+
+if __name__ == "__main__":
+    main()
