@@ -82,6 +82,19 @@ python texture_model.py
 
 生成 [实验报告](outputs/texture_report.json)、[相对纹理模型](outputs/robust.joblib) 和 [候选预测](outputs/robust_candidate.csv)。输出仅保存在本地。方法、诊断与局限见[分布分析](docs/DISTRIBUTION.md)。
 
+## 图像处理增强与集成分类
+
+完成上一节后，在 ml 环境运行以下命令。前三步从训练集 ZIP 提取特征缓存，划分、数据和增强不变时可跳过。最后一步训练、对比模型并保存本地候选文件。
+
+```powershell
+python stress.py
+python stress.py --augment
+python stress.py --mixed
+python train_augmented.py
+```
+
+每张训练图保留原图、一次单项处理和一次组合处理，共 6,400 张独立原图、19,200 行特征。验证图仅用于评估。Extra Trees 与直方图梯度提升分类器等权平均概率。运行后查看 `outputs/augmented_report.json`、`outputs/augmented.joblib` 和 `outputs/augmented_candidate.csv`。上述命令不会提交比赛。
+
 ## 传统纹理基线
 
 ```powershell
