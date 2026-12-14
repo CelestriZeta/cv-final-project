@@ -135,6 +135,11 @@ def average(items):
     return {k: np.mean([item[k] for item in items], axis=0) for k in items[0]}
 
 
+def weighted_scales(texture_score, low, high):
+    """Keep 40% texture, 20% 336px and 40% 504px predictions."""
+    return (2 * texture_score + low + 2 * high) / 5
+
+
 def main():
     parser = argparse.ArgumentParser()
     mode = parser.add_mutually_exclusive_group()

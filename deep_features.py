@@ -77,7 +77,7 @@ def main():
     parser.add_argument("--dino", action="store_true")
     parser.add_argument("--flip", action="store_true", help="Cache horizontal flips separately")
     parser.add_argument("--batch-size", type=int, default=64)
-    parser.add_argument("--size", type=int, choices=(224, 336), default=224)
+    parser.add_argument("--size", type=int, choices=(224, 336, 504), default=224)
     parser.add_argument("--views", nargs="+", help="Limit extraction to named views")
     args = parser.parse_args()
     if args.batch_size < 1:

@@ -10,7 +10,7 @@ from threadpoolctl import threadpool_limits
 
 from ai_detection.data import DATA_DIR
 from confirm_fusion import comparison
-from fusion import DEVICE, ROOT, SEEDS, Head, average, cache, fit, predict, report, rows_by_view, texture
+from fusion import DEVICE, ROOT, SEEDS, Head, average, cache, fit, predict, report, rows_by_view, texture, weighted_scales
 
 
 def heads(views, prefix, refit):
@@ -49,20 +49,28 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--flip-only", action="store_true")
     mode.add_argument("--reload", action="store_true")
+    parser.add_argument("--native", action="store_true", help="Compare 336 against 504")
+    parser.add_argument("--reuse", action="store_true", help="Use existing heads to export predictions")
     args = parser.parse_args()
+    if args.native and args.flip_only:
+        parser.error("Flip ablation is available only for the original 224 input")
     views = rows_by_view()
     trees = texture(views)
-    low = heads(views, "", False)
-    original = infer(low, views, "")
+    low_prefix, high_prefix = ("336_", "504_") if args.native else ("", "336_")
+    low = heads(views, low_prefix, False)
+    original = infer(low, views, low_prefix)
     normal = reduce_heads(original)
-    flipped = reduce_heads(infer(low, views, "flip_"))
-    scores = {"previous": average([trees, normal]),
-              "flip": average([trees, average([normal, flipped])])}
+    scores = {"previous": average([trees, normal])}
+    if not args.native:
+        flipped = reduce_heads(infer(low, views, "flip_"))
+        scores["flip"] = average([trees, average([normal, flipped])])
     if not args.flip_only:
-        high = infer(heads(views, "336_", not args.reload), views, "336_")
+        high = infer(heads(views, high_prefix, not (args.reload or args.reuse)), views, high_prefix)
         large = reduce_heads(high)
         scores["high"] = average([trees, large])
         scores["two_sizes"] = average([trees, normal, large])
+        if args.native:
+            scores["weighted"] = {k: weighted_scales(trees[k], normal[k], large[k]) for k in trees}
         for i, seed in enumerate(SEEDS):
             scores[f"high_{seed}"] = average([trees, {k: a[i] for k, a in high.items()}])
             scores[f"two_sizes_{seed}"] = average([trees, {k: a[i] for k, a in original.items()},
@@ -71,13 +79,17 @@ def main():
     y = np.array([label for _, label in views["full"]])
     for name, predictions in scores.items():
         results[name]["paired"] = comparison(y, scores["previous"]["full"], predictions["full"])
-    tag = "flip" if args.flip_only else "refined"
+    tag = "native" if args.native else "flip" if args.flip_only else "refined"
     (ROOT / f"{tag}_report.json").write_text(json.dumps(results, indent=2))
     if not args.flip_only:
         template = pd.read_csv(DATA_DIR / "sample_submission.csv")
         if len(template) != 1000 or template.image_id.nunique() != 1000:
             raise ValueError("Invalid template")
-        for key, filename in (("two_sizes", "two_sizes_candidate.csv"), ("high", "dino336_candidate.csv")):
+        filenames = {"two_sizes": "two_sizes_candidate.csv", "high": "dino336_candidate.csv"}
+        if args.native:
+            filenames = {"two_sizes": "two_sizes_336_504_candidate.csv", "high": "dino504_candidate.csv",
+                         "weighted": "weighted_336_504_candidate.csv"}
+        for key, filename in filenames.items():
             prob = scores[key]["test"]
             if not np.isfinite(prob).all():
                 raise ValueError("Invalid test scores")

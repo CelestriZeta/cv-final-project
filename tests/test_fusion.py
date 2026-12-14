@@ -8,12 +8,27 @@ from contextlib import redirect_stdout
 from io import StringIO
 
 from confirm_fusion import comparison
-from crosscheck import strata
+from crosscheck import grouped_interval, strata
 from deep_features import decode, tokens
-from fusion import Head, average, paired_delta, report
+from fusion import Head, average, paired_delta, report, weighted_scales
+from probe_heads import select
 
 
 class FusionTests(unittest.TestCase):
+    def test_weighted_scales(self):
+        np.testing.assert_allclose(weighted_scales(*np.eye(3)), [.4, .2, .4])
+
+    def test_cluster_interval(self):
+        groups = np.array([0, 0, 0, 1])
+        mean, lower, upper = grouped_interval(np.array([1., 1., 1., -1.]), groups)
+        self.assertEqual((mean, lower, upper), (.5, -1., 1.))
+
+    def test_feature_slice(self):
+        data = torch.arange(4608).reshape(1, -1)
+        self.assertEqual(select(data, "patch").shape, (1, 3072))
+        torch.testing.assert_close(select(data, "early"), data[:, :2304])
+        torch.testing.assert_close(select(data, "cls")[:, 384], data[:, 1152])
+
     def test_strata_partition(self):
         values = np.array([7, 2, 3, 1, 7, 4, 5, 2])
         groups = strata(values)
@@ -25,7 +40,7 @@ class FusionTests(unittest.TestCase):
     def test_scale_and_rgb(self):
         bgr = np.full((512, 512, 3), (100, 80, 20), dtype=np.uint8)
         raw = cv2.imencode(".png", bgr)[1].tobytes()
-        for size in (224, 336):
+        for size in (224, 336, 504):
             image = decode((raw, "full", 0, size))
             self.assertEqual(image.shape, (size, size, 3))
             np.testing.assert_array_equal(image[0, 0], [20, 80, 100])
