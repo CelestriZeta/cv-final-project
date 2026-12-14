@@ -43,6 +43,7 @@ python train.py --run outputs/rgb224 --resume
 | rgb | EfficientNet-B0 全局池化得到 1,280 维 | 建立基准 |
 | residual | 四层卷积提取 192 维残差特征 | 测试局部高频信息 |
 | dual | 拼接两个分支得到 1,472 维 | 判断融合是否有增益 |
+| compact | EfficientNet-B0 前六个特征模块，逐通道均值与标准差拼接为 224 维 | 减少参数并保留纹理变化 |
 
 ```powershell
 python train.py --model residual --run outputs/residual224 --device cuda
@@ -51,7 +52,23 @@ python train.py --model dual --run outputs/dual224 --device cuda
 
 3. 默认批量 32，AdamW 初始学习率 0.001，权重衰减 0.0001，余弦调度，BCEWithLogitsLoss，CUDA 自动混合精度。最多 30 轮，验证准确率连续 6 轮未提升则早停。logit ≥ 0 判为 AI。完整参数见 `python train.py --help`。
 4. 在各自运行目录对比 `metrics.json` 中的验证准确率、损失和混淆矩阵。FP 为真实误判成 AI，FN 为 AI 漏判。若准确率接近 50%，先检查是否只预测一类。保留 `config.json`、验证准确率最高的 `best.pt` 和供续训的 `last.pt`。恢复包含优化器、学习率和混合精度状态，多进程增强不保证逐步完全一致。
-5. 选有潜力的方案更换训练种子复测，再改变 `--size` 比较分辨率。避免用测试集调参。当前实现截至验证和权重保存。
+5. 选有潜力的方案更换训练种子复测，再改变 `--size` 比较分辨率。避免用测试集调参。
+
+### 复评基线与验证轻量模型
+
+RGB 在第 13 轮的验证准确率为 79.25%，第 19 轮早停时训练准确率升至 88.42%，验证准确率回落到 78.69%。因此新增 compact 作为控制过拟合的候选模型。它在 14 × 14 特征图上统计 112 个通道的均值和标准差，参数由 4,008,829 降至 852,033。压缩主干也可能损失全局信息，需全量实验确认。
+
+```powershell
+python evaluate.py outputs/rgb224/best.pt
+python train.py --model compact --device cuda --run outputs/compact224
+python evaluate.py outputs/compact224/best.pt
+```
+
+复评脚本校验全量划分，按原阈值 0.5 生成同目录的 `best.eval.json`。混淆矩阵行是真值、列是预测，两轴均按真实、AI 排列。置信度取预测类别概率，分为 [0.5, 0.7)、[0.7, 0.9)、[0.9, 1]。在相同划分和训练设置下对比最佳验证准确率、两类召回率和训练验证差距，若有提升再换训练种子复核。
+
+## 生成比赛文件
+
+在 ml 环境中执行 `python predict.py outputs/rgb224/best.pt`。脚本从 `test.zip` 按模板顺序读取图片，使用验证时的缩放方式和 0.5 阈值，在本地生成 `submissions/submission.csv`。已有文件不会被覆盖，其他实验请用 `--output submissions/新文件名.csv`。生成预测与向 Kaggle 上传是两个独立步骤。
 
 ## 传统纹理基线
 
