@@ -1,6 +1,6 @@
 # 项目工作记忆
 
-更新于 2026-12-14。当前本地推荐 [DINOv2 与纹理融合](FUSION.md)。用户指定本轮仅本地验证，保留全部提交额度。线上最佳仍为 Augmented Ensemble 64.50%。
+更新于 2026-12-14。当前本地推荐 [DINOv2 与纹理融合](FUSION.md)。用户授权线上验证后，336 版公开分数 79.10%，为当前最佳。
 
 ## 当前状态
 
@@ -9,7 +9,7 @@
 - RGB 第 13 轮最佳权重已生成 submissions/submission.csv，模板顺序和 1,000 行校验通过，预测真实 736、AI 264。Kaggle CLI 位于项目 .venv。2026-12-14 已提交一次，编号 59865783，状态 COMPLETE，公开分数 0.49600，比本地验证低 29.65 个百分点。后续优先复核推理一致性和数据分布，未经授权不要再次提交。
 - 本机已用 Conda 环境 `ml`（Python 3.12）验证，原始数据在 `data/ai_detection/`，可直接读取 ZIP。其他环境按 [README](../README.md) 准备。
 - 最近 20 项单元测试通过。使用清单版本全量训练集，128 位 dHash 距离 ≤ 4 得到 8,000 组，未检出近重复。种子 42，训练 6,400、验证 1,600，各自类别均衡。
-- 当前首选 DINOv2 336 与纹理等权融合。固定原图 1566/1600，四组留出原图相对 224 净多答对 61/6400。outputs/fusion/dino336_candidate.csv 已重载复核，真实 493、AI 507，未提交。复现与局限见 FUSION.md。
+- 当前首选 DINOv2 336 与纹理等权融合。固定原图 1566/1600，四组留出原图相对 224 净多答对 61/6400。outputs/fusion/dino336_candidate.csv 已重载复核，真实 493、AI 507。2026-12-14 提交 59868530（d84b06b），COMPLETE，0.79100，较 Augmented Ensemble 提高 14.60 个百分点。复现与局限见 FUSION.md。
 - 新融合原图 1554/1600，二次压缩 93.83%。重新留出最平滑四分之一训练图后两版重新拟合，融合 95.44%，旧版 86.31%。详见 FUSION.md。outputs/fusion/dino_texture_candidate.csv 已重载核对，尚无线上成绩。
 - 按 README 用 stress.py 生成训练与验证缓存，train_augmented.py 训练 158 维 Extra Trees 与梯度提升集成，种子 42。原图 92.75%，缩放压缩组合 75.58%，二次压缩 72.58%。outputs/augmented.joblib 已重载验证，outputs/augmented_candidate.csv 预测真实 543、AI 457，与 Robust 有 258 个差异。2026-12-14 已提交 Augmented Ensemble（44c8c69），编号 59867071，COMPLETE，公开分数 0.64500，比 Robust 提高 6.80 个百分点。
 - RGB 重跑提交哈希一致。robust 在固定验证集答对 1,486/1,600，矩阵 [[737,63],[51,749]]。三种子平坦图压力测试均值 87.31%。模型 outputs/robust.joblib 重新加载后复现 outputs/robust_candidate.csv，预测真实 741、AI 259，与 RGB 有 315 个不同预测。2026-12-14 已提交 Robust（b721b7b），编号 59866485，COMPLETE，公开分数 0.57700，比 RGB 提高 8.10 个百分点。来源 AUC 0.952，域差异仍待解决。
@@ -32,7 +32,7 @@
 
 ## 下一步建议
 
-1. 先核实课程对外部权重的许可。未获新的用户授权前仅做本地验证。不要重复上传已评测的三份文件。
+1. 先核实课程对外部权重的许可。未获新的用户授权前仅做本地验证。不要重复上传已评测的文件。
 2. 固定划分比较 residual 与 dual，再复测训练种子和分辨率。
 3. 课程依据可回查 Lecture 2 第 42–55 页（滤波与纹理）、Lecture 4 第 87–89 页（EfficientNet）和 Lecture 7 第 36–45 页（数据偏差）。
 
