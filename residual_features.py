@@ -43,6 +43,8 @@ def main():
     cv2.setNumThreads(1)
     ROOT.mkdir(exist_ok=True, parents=True)
     views = rows_by_view()
+    if args.views and "extra" in args.views:
+        views["extra"] = views["train"]
     views["webp"] = views["full"]
     with ThreadPoolExecutor(6) as pool:
         for key, rows in views.items():

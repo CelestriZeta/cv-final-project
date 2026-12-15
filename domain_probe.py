@@ -66,8 +66,8 @@ def baseline(tag, rows):
         return fold, groups, parts
 
 
-def summarize(scores, y, fold, groups, tag):
-    reference = scores["weighted"]
+def summarize(scores, y, fold, groups, tag, reference_name="weighted"):
+    reference = scores[reference_name]
     results = {}
     for name, p in scores.items():
         if not np.isfinite(p).all():

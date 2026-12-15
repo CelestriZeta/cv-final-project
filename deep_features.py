@@ -55,13 +55,23 @@ def pool(net, x):
     return torch.cat(parts, dim=1)
 
 
-def tokens(net, x):
+def spatial_rms(patches, side):
+    """RMS of horizontal and vertical token differences, excluding CLS."""
+    grid = patches.reshape(len(patches), side, side, -1)
+    dx = torch.diff(grid, dim=2).square().mean((1, 2))
+    dy = torch.diff(grid, dim=1).square().mean((1, 2))
+    return ((dx+dy)*.5 + 1e-6).sqrt()
+
+
+def tokens(net, x, spatial=False):
     states = net(pixel_values=x, output_hidden_states=True).hidden_states
     parts = []
     for layer in (3, 6, 9, 12):
         h = states[layer].float()
         var, mean = torch.var_mean(h[:, 1:], dim=1, correction=0)
         parts.extend([h[:, 0], mean, (var + 1e-6).sqrt()])
+        if spatial:
+            parts.append(spatial_rms(h[:, 1:], x.shape[-1]//14))
     return torch.cat(parts, dim=1)
 
 
@@ -102,7 +112,8 @@ def main():
     parser.add_argument("--crop", action="store_true", help="Center crop without interpolation")
     parser.add_argument("--flip", action="store_true", help="Cache horizontal flips separately")
     parser.add_argument("--batch-size", type=int, default=64)
-    parser.add_argument("--size", type=int, choices=(224, 336, 504), default=224)
+    parser.add_argument("--size", type=int, choices=(224, 336, 420, 504), default=224)
+    parser.add_argument("--spatial", action="store_true", help="Include patch-neighbour RMS differences")
     parser.add_argument("--views", nargs="+", help="Limit extraction to named views")
     args = parser.parse_args()
     if args.batch_size < 1:
@@ -111,6 +122,8 @@ def main():
     ROOT.mkdir(exist_ok=True, parents=True)
     device = "cuda" if torch.cuda.is_available() else "cpu"
     args.dino = args.dino or args.base
+    if args.spatial and not args.dino:
+        parser.error("--spatial requires --dino or --base")
     nets = encoders(args.dino, args.base)
     for net in nets.values():
         net.eval().to(device)
@@ -132,6 +145,8 @@ def main():
                 prefix += "crop_"
             if args.base:
                 prefix += "base_"
+            if args.spatial:
+                prefix += "spatial_"
             if args.size != 224:
                 prefix += f"{args.size}_"
             dest = ROOT / (prefix + view + ".npz")
@@ -153,8 +168,8 @@ def main():
                         x = x.flip(3)
                     with torch.autocast(device, enabled=device == "cuda"):
                         for name, net in nets.items():
-                            encode = tokens if args.dino else pool
-                            results[name].append(encode(net, x).cpu().numpy())
+                            z = tokens(net, x, args.spatial) if args.dino else pool(net, x)
+                            results[name].append(z.cpu().numpy())
                     if start % 1280 == 0:
                         print(view, start, len(paths), flush=True)
             arrays = {name: np.concatenate(values) for name, values in results.items()}

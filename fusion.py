@@ -40,11 +40,15 @@ class Head(nn.Module):
         return self.layers(((x - self.mean) / self.scale).clamp(-6, 6)).flatten()
 
 
-def fit(x, y, seed):
+def fit(x, y, seed, *, tail_width=0, tail_gain=1.):
     torch.manual_seed(seed)
     model = Head(x.shape[1]).to(DEVICE)
     model.mean.copy_(x.mean(0))
     model.scale.copy_(x.std(0).clamp_min(1e-5))
+    if tail_width:
+        if not 0 < tail_width < x.shape[1] or tail_gain <= 0:
+            raise ValueError("Invalid feature weighting")
+        model.scale[-tail_width:].div_(tail_gain)
     optimizer = torch.optim.AdamW(model.parameters(), lr=.001, weight_decay=.05)
     epochs = 10
     schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, epochs)
