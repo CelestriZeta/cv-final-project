@@ -1,6 +1,6 @@
 # Compact 420 共享编码 LoRA
 
-2026-12-15。建议优先线上验证 `outputs/fusion/compact_aug420_shared_lora_1_candidate.csv`。本轮未提交。线上参照仍为 [Hybrid](HYBRID.md) 81.70% 和 [Compact 单头](COMPACT.md) 80.80%。
+2026-12-15。重算核对 `outputs/fusion/compact_aug420_shared_lora_1_candidate.csv` 后提交，编号 59907661（d39d4ca），COMPLETE，公开准确率 **81.30%**。相比 [Compact 单头](COMPACT.md) 80.80%，29 条变化中可推算改对 17 张、改错 12 张。相比 [Hybrid](HYBRID.md) 81.70%，62 条变化中改对 29 张、改错 33 张。三套本地分组相对 Hybrid 的优势未在线上复现。此次比较同时涉及增强、双头和微调，无法单独归因于 LoRA。
 
 ## 模型
 

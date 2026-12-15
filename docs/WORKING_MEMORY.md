@@ -4,7 +4,7 @@
 
 ## 当前状态
 
-- 2026-12-15 [Compact 420 共享编码 LoRA](FINETUNE.md)完成训练、冻结对照和两次独立推理。清单版本、命令、分组及配对区间见实验记录。种子 42 的平滑度、视觉、纹理四折综合相对 Compact 分别提升 0.23、0.06、0.16 个百分点，视觉区间包含零。相对 Hybrid 提升 0.55、0.47、0.43 个百分点。平滑度分组用种子 17、91 复测均有改善。固定验证综合回退 0.09 个百分点，随机 WebP 少答对 5 张。优先候选为 `outputs/fusion/compact_aug420_shared_lora_1_candidate.csv`，真实 505、AI 495。未提交，线上最佳仍为 Hybrid。
+- 2026-12-15 [Compact 420 共享编码 LoRA](FINETUNE.md)完成训练、冻结对照和两次独立推理。清单版本、命令、分组及配对区间见实验记录。种子 42 的平滑度、视觉、纹理四折综合相对 Compact 分别提升 0.23、0.06、0.16 个百分点，视觉区间包含零。相对 Hybrid 提升 0.55、0.47、0.43 个百分点。平滑度分组用种子 17、91 复测均有改善。固定验证综合回退 0.09 个百分点，随机 WebP 少答对 5 张。重算核对 `outputs/fusion/compact_aug420_shared_lora_1_candidate.csv`，真实 505、AI 495。提交 59907661（d39d4ca），COMPLETE，公开分数 0.81300，比原 Compact 高 0.50 个百分点，比 Hybrid 低 0.40 个百分点。
 
 - 2026-12-15 [Compact 平滑图专项实验](COMPACT_TUNE.md)保留 Base 420 单头，训练第三个版本改用裁剪、保边滤波和可选缩放压缩。三个种子同种子对照下，最平滑组原图净多答对 11 至 12 张，压缩图多答对 16 至 23 张。种子 42 固定综合 98.94%，WebP 94.06%，弱于旧版，暂不替换。outputs/fusion/compact_aug420_replace_42_1_candidate.csv 两次重算一致，真实 504、AI 496，与已提交 Compact 相差 50 条。未提交。
 
@@ -44,7 +44,7 @@
 ## 下一步建议
 
 1. 先核实课程对外部权重的许可。未获新的用户授权前仅做本地验证。不要重复上传已评测的文件。
-2. 获授权后先执行 `python compact_predict.py outputs/fusion/ft_shared.pt --verify`，核对后优先验证共享编码 LoRA，以 Hybrid 为线上参照。后续重点检查随机 WebP 和缩放下的误判。
+2. 线上最佳仍为 Hybrid。后续以共享编码 LoRA 为精简模型参照，重点检查随机 WebP 和缩放下的误判。三套本地分组均高于 Hybrid 仍未在线上超过它，需补充分布偏移验证。
 3. 课程依据可回查 Lecture 2 第 42–55 页（滤波与纹理）、Lecture 4 第 87–89 页（EfficientNet）和 Lecture 7 第 36–45 页（数据偏差）。
 
 ## 待确认

@@ -6,7 +6,7 @@
 
 ## 线上基线与本地候选
 
-当前建议优先验证 [Compact 420 共享编码 LoRA](docs/FINETUNE.md)。它保留原单头，增加第 6 块微调分支。三套四折综合准确率相对 Hybrid 提高 0.43 至 0.55 个百分点，固定验证和随机 WebP 有小幅回退。尚未线上验证。
+[Compact 420 共享编码 LoRA](docs/FINETUNE.md) 保留原单头，增加第 6 块微调分支。Kaggle 公开准确率 **81.30%**，较原 Compact 提高 0.50 个百分点，低于 Hybrid 0.40 个百分点。
 
 [Compact 平滑图专项实验](docs/COMPACT_TUNE.md)在三个训练种子下均改善了最平滑留出组，但 WebP 和中值滤波测试有回退。专项候选尚未提交，通用版保持不变。
 
