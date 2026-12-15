@@ -24,6 +24,12 @@ def predict_zip(bundle, rows, batch, *, audit=None):
         raise ValueError("Late fusion is a diagnostic and needs separate heads")
     net = encoders(True, base=True)["dino"].to(DEVICE).eval()
     reference = None
+    router = None
+    if "router" in bundle:
+        from codec_router import Router
+        router = Router(len(bundle["router"]["mean"]))
+        router.load_state_dict(bundle["router"])
+        router.to(DEVICE).eval()
     if "reference" in bundle:
         reference = Head(len(bundle["reference"]["mean"]))
         reference.load_state_dict(bundle["reference"])
@@ -77,11 +83,14 @@ def predict_zip(bundle, rows, batch, *, audit=None):
                     visual = substitute(visual, f, number)
             inputs = torch.cat([visual, residual], 1)
             ref_score = reference(inputs).sigmoid() if reference is not None else None
+            shared = inputs
             if "block" in bundle and model.mean.numel() > inputs.shape[1]:
                 inputs = torch.cat([inputs, f], 1)
             prob = torch.stack([m(inputs).sigmoid() for m in models]).mean(0)
             if ref_score is not None:
                 prob = (prob + ref_score)/2
+            if router is not None:
+                ref_score, prob = prob, router.route(shared, prob)
             if audit is not None:
                 prob = torch.stack([ref_score, prob], 1)
             scores.append(prob.cpu().numpy())

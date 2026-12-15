@@ -106,10 +106,26 @@ def soft_view(img, i):
     return transform(img, "mixed", 450000+i) if rng.random() < .5 else img
 
 
+def codec_view(img, i):
+    """Random training-only WebP round trip with varied resampling kernels."""
+    rng = np.random.default_rng(620000+i)
+    side = int(rng.integers(224, 513))
+    quality = int(rng.integers(60, 99))
+    down = int(rng.choice([cv2.INTER_AREA, cv2.INTER_CUBIC]))
+    up = int(rng.choice([cv2.INTER_LINEAR, cv2.INTER_CUBIC, cv2.INTER_LANCZOS4]))
+    small = cv2.resize(img, (side, side), interpolation=down)
+    ok, buf = cv2.imencode(".webp", small, [cv2.IMWRITE_WEBP_QUALITY, quality])
+    if not ok:
+        raise ValueError("WebP encoding failed")
+    return cv2.resize(cv2.imdecode(buf, cv2.IMREAD_COLOR), (512, 512), interpolation=up)
+
+
 def decode(item, crop=False):
     raw, view, i, size = item
     img = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
-    if view == "soft":
+    if view == "codec":
+        img = codec_view(img, i)
+    elif view == "soft":
         img = soft_view(img, i)
     elif view == "extra":
         img = extra_view(img, i)
@@ -152,6 +168,8 @@ def main():
     mean = torch.tensor([.485, .456, .406], device=device)
     std = torch.tensor([.229, .224, .225], device=device)
     views = rows_by_view()
+    if args.views and "codec" in args.views:
+        views["codec"] = views["train"]
     if args.views and "extra" in args.views:
         views["extra"] = views["train"]
     if args.views and "soft" in args.views:
