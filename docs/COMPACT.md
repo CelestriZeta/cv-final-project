@@ -1,6 +1,6 @@
 # 精简版图像检测器
 
-2026-12-15。线上参照为已提交的 [Hybrid](HYBRID.md)（81.70%）。本轮只做本地复测。旧模型和提交文件保留。
+2026-12-15。Compact 420 增强单头版提交 59905808（3ff4e60），状态 COMPLETE，Kaggle 公开准确率 **80.80%**。相较 [Hybrid](HYBRID.md)（81.70%）净少答对 9 张。保留 Hybrid 为准确率基准，Compact 为轻量备选。公开分数无法定位具体误判图片。
 
 ## 结构
 
@@ -39,7 +39,7 @@ python compact_predict.py outputs/fusion/compact_aug420_joint_1.pt
 python compact_predict.py outputs/fusion/compact_aug420_joint_1.pt --verify
 ```
 
-本机读取测试 ZIP、预处理和预测 1,000 张图片共 17.03、17.06 秒（批量 24，不含加载权重）。两次输出一致，真实 486、AI 514，与 Hybrid 相差 75 条。结果为 `outputs/fusion/compact_aug420_joint_1_candidate.csv`，未提交。
+本机读取测试 ZIP、预处理和预测 1,000 张图片共 17.03、17.06 秒（批量 24，不含加载权重）。两次输出一致，真实 486、AI 514，与 Hybrid 相差 75 条。提交前再次重算并核对 `outputs/fusion/compact_aug420_joint_1_candidate.csv`，耗时 17.16 秒。
 
 复测需先按 Hybrid 文档生成折外缓存、原模型和压力测试数据。该次折外报告的 `joint_first` 是单头，`joint` 是三个种子的平均。
 
