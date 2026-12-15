@@ -13,6 +13,16 @@ from fusion import DEVICE, ROOT, SEEDS, Head, fit, predict, report, rows_by_view
 from refine import heads, infer, reduce_heads
 
 
+class BlockHead(Head):
+    """Normalize per-image DINO responses independently of residual energy."""
+    def forward(self, x):
+        z = ((x-self.mean)/self.scale).clamp(-6, 6)
+        visual = z[:, :-648].reshape(len(z), 12, 768)
+        visual = torch.nn.functional.normalize(visual, dim=2).flatten(1)*768**.5
+        residual = torch.nn.functional.normalize(z[:, -648:], dim=1)*648**.5
+        return self.layers(torch.cat([visual, residual], 1)).flatten()
+
+
 class AdaptiveHead(Head):
     """Use the visual features to attenuate residuals after image processing."""
     def __init__(self, width):
@@ -146,6 +156,8 @@ def train_head(views, variant, mode, seeds):
 
 def restore(bundle):
     cls = AdaptiveHead if bundle["mode"] == "adaptive" else Head
+    if bundle.get("block_norm"):
+        cls = BlockHead
     models = []
     for state in bundle["states"]:
         model = cls(len(state["mean"]))

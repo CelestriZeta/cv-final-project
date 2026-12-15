@@ -45,7 +45,11 @@ def main():
     views = rows_by_view()
     if args.views and "extra" in args.views:
         views["extra"] = views["train"]
+    if args.views and "soft" in args.views:
+        views["soft"] = views["train"]
     views["webp"] = views["full"]
+    if args.views and "median" in args.views:
+        views["median"] = views["full"]
     with ThreadPoolExecutor(6) as pool:
         for key, rows in views.items():
             if args.views and key not in args.views:

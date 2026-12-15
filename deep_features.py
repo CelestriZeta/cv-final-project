@@ -75,10 +75,13 @@ def tokens(net, x, spatial=False):
     return torch.cat(parts, dim=1)
 
 
+def extra_op(i):
+    return int(np.random.default_rng(81000+i).integers(4))
+
+
 def extra_view(img, i):
     """Independent training view with blur, JPEG and repeated resampling."""
-    rng = np.random.default_rng(81000+i)
-    op = int(rng.integers(4))
+    op = extra_op(i)
     if op == 0:
         return transform(img, "mixed", 81000+i)
     if op == 1:
@@ -88,10 +91,23 @@ def extra_view(img, i):
     return transform(transform(img, "jpeg", 81000+i), "mixed", 171000+i)
 
 
+def soft_view(img, i):
+    """Vary smoothness without blurring all boundaries or relying on JPEG alone."""
+    rng = np.random.default_rng(340000+i)
+    size = int(rng.integers(384, 513))
+    top, left = rng.integers(0, 513-size, size=2)
+    region = img[top:top+size, left:left+size]
+    img = cv2.resize(region, (512, 512), interpolation=cv2.INTER_CUBIC)
+    img = cv2.bilateralFilter(img, 5, float(rng.uniform(4, 25)), 2.)
+    return transform(img, "mixed", 450000+i) if rng.random() < .5 else img
+
+
 def decode(item, crop=False):
     raw, view, i, size = item
     img = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
-    if view == "extra":
+    if view == "soft":
+        img = soft_view(img, i)
+    elif view == "extra":
         img = extra_view(img, i)
     elif view not in ("train", "full", "test"):
         img = transform(img, view, i+42 if view == "mixed" else None)
@@ -134,8 +150,12 @@ def main():
     views = rows_by_view()
     if args.views and "extra" in args.views:
         views["extra"] = views["train"]
+    if args.views and "soft" in args.views:
+        views["soft"] = views["train"]
     if args.views and "webp" in args.views:
         views["webp"] = views["full"]
+    if args.views and "median" in args.views:
+        views["median"] = views["full"]
     with ThreadPoolExecutor(6) as workers:
         for view, rows in views.items():
             if args.views and view not in args.views:

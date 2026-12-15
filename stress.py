@@ -15,6 +15,8 @@ from texture_model import augmented, columns
 
 def transform(image, kind, seed=None):
     rng = np.random.default_rng(seed)
+    if kind == "median":
+        return cv2.medianBlur(image, 3)
     if kind == "webp":
         small = cv2.resize(image, (352, 352), interpolation=cv2.INTER_AREA)
         ok, buf = cv2.imencode(".webp", small, [cv2.IMWRITE_WEBP_QUALITY, 80])
