@@ -29,12 +29,14 @@ def rows_by_view():
             **{k: paired_rows(val, True) for k in ("chain", "double")}, "test": test}
 
 
-def encoders(dino):
+def encoders(dino, base=False):
     if dino:
         from transformers import Dinov2Model
-        folder = Path("checkpoints/dinov2-small")
+        folder = Path("checkpoints/dinov2-base" if base else "checkpoints/dinov2-small")
+        expected = ("d73036b56966966d07975d696bde331762f37297e2f095de8cea0040c3aa0841" if base else
+                    "ae1e99fcefd534ed978cdeb8326f08030c96e28b7a81ffcbc98a857c84d14be1")
         digest = hashlib.sha256((folder / "model.safetensors").read_bytes()).hexdigest()
-        if digest != "ae1e99fcefd534ed978cdeb8326f08030c96e28b7a81ffcbc98a857c84d14be1":
+        if digest != expected:
             raise ValueError("Unexpected DINOv2 weights")
         return {"dino": Dinov2Model.from_pretrained(str(folder), local_files_only=True)}
     conv = models.convnext_tiny(weights=models.ConvNeXt_Tiny_Weights.IMAGENET1K_V1)
@@ -96,6 +98,7 @@ def decode(item, crop=False):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--dino", action="store_true")
+    parser.add_argument("--base", action="store_true", help="Use DINOv2-Base with separate caches")
     parser.add_argument("--crop", action="store_true", help="Center crop without interpolation")
     parser.add_argument("--flip", action="store_true", help="Cache horizontal flips separately")
     parser.add_argument("--batch-size", type=int, default=64)
@@ -107,7 +110,8 @@ def main():
     cv2.setNumThreads(1)
     ROOT.mkdir(exist_ok=True, parents=True)
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    nets = encoders(args.dino)
+    args.dino = args.dino or args.base
+    nets = encoders(args.dino, args.base)
     for net in nets.values():
         net.eval().to(device)
         if not args.dino:
@@ -126,6 +130,8 @@ def main():
             prefix = ("dino_" if args.dino else "") + ("flip_" if args.flip else "")
             if args.crop:
                 prefix += "crop_"
+            if args.base:
+                prefix += "base_"
             if args.size != 224:
                 prefix += f"{args.size}_"
             dest = ROOT / (prefix + view + ".npz")

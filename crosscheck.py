@@ -32,6 +32,13 @@ def visual_groups(features):
     return KMeans(n_clusters=80, n_init=5, random_state=641).fit_predict(vectors)
 
 
+def texture_groups(frame):
+    # Cluster for splitting only. Fixed log transform handles large colour ratios.
+    vectors = np.log1p(frame.to_numpy())
+    vectors /= np.maximum(np.linalg.norm(vectors, axis=1, keepdims=True), 1e-8)
+    return KMeans(n_clusters=80, n_init=5, random_state=812).fit_predict(vectors)
+
+
 def grouped_interval(diff, groups):
     # Sample whole visual clusters with replacement, weighting images equally.
     totals = np.bincount(groups, weights=diff)
@@ -59,14 +66,23 @@ def neural_scores(raw, mixed, y, keep, idx, extra=None, kernel=False):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--native", action="store_true", help="Compare 336 against 504")
-    parser.add_argument("--visual", action="store_true", help="Hold out whole visual clusters")
-    parser.add_argument("--extended", action="store_true", help="Compare kernels and extra training views with 336/504")
+    grouping = parser.add_mutually_exclusive_group()
+    grouping.add_argument("--visual", action="store_true", help="Hold out whole visual clusters")
+    grouping.add_argument("--texture", action="store_true", help="Hold out entire texture clusters for --save-baseline")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--extended", action="store_true", help="Compare kernels and extra training views with 336/504")
+    mode.add_argument("--save-baseline", action="store_true", help="Cache held-out 336/504 scores")
     args = parser.parse_args()
-    if args.extended:
+    if args.texture and not args.save_baseline:
+        parser.error("--texture requires --save-baseline")
+    if args.save_baseline or args.extended:
         args.native = True
     rows = rows_by_view()["train"]
     paths, labels = zip(*rows)
     y = np.array(labels)
+    if args.save_baseline:
+        parts = np.full((3, 2, len(y)), np.nan)
+        fold_id = np.full(len(y), -1)
     data = pd.read_csv(OUT / "distribution.csv").set_index("path").loc[list(paths)]
     if not np.array_equal(data.label, y):
         raise ValueError("Label mismatch")
@@ -87,9 +103,9 @@ def main():
         candidates = {key: old.copy() for key in ("quadratic_blend", "expanded", "combined_heads")}
     folds = []
     splits = strata(data.flat512.to_numpy())
-    if args.visual:
+    if args.visual or args.texture:
         with threadpool_limits(limits=4):
-            groups = visual_groups(cache("train", rows, "dino"))
+            groups = texture_groups(blocks[0]) if args.texture else visual_groups(cache("train", rows, "dino"))
         splits = [idx for _, idx in GroupKFold(4).split(y, groups=groups)]
     for fold, idx in enumerate(splits):
         keep = np.ones(len(y), dtype=bool)
@@ -98,6 +114,9 @@ def main():
         trees.fit(pd.concat([b.loc[keep] for b in blocks], ignore_index=True), np.tile(y[keep], 3))
         t = np.array([trees.predict_proba(b.iloc[idx])[:, 1] for b in (blocks[0], blocks[2])])
         low, high = [neural_scores(*pair, y, keep, idx) for pair in features]
+        if args.save_baseline:
+            parts[:, :, idx] = np.stack([t, low, high])
+            fold_id[idx] = fold
         if args.extended:
             reference = weighted_scales(t, low, high)
             old[:, idx] = reference
@@ -125,6 +144,11 @@ def main():
         print(fold, {k: [r["gained"]-r["lost"] for r in v] for k, v in folds[-1].items()}, flush=True)
     if not np.isfinite([old, *candidates.values()]).all():
         raise ValueError("Incomplete predictions")
+    if args.save_baseline:
+        tag = "visual" if args.visual else "texture" if args.texture else "smooth"
+        np.savez(ROOT / f"baseline_{tag}.npz", paths=paths, labels=y, fold=fold_id,
+                 groups=groups if args.visual or args.texture else np.arange(len(y)), parts=parts)
+        return
     summary = {}
     for key, candidate in candidates.items():
         diffs = ((candidate > .5) == y).astype(float) - ((old > .5) == y)
