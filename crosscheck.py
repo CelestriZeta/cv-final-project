@@ -16,6 +16,7 @@ from confirm_fusion import comparison
 from fusion import DEVICE, OUT, ROOT, SEEDS, cache, fit, paired_delta, predict, rows_by_view, weighted_scales
 from texture_model import augmented, columns
 from train_augmented import read_view
+from kernel_probe import fit_gate, kernel_scores, routed
 
 
 def strata(values):
@@ -40,9 +41,13 @@ def grouped_interval(diff, groups):
     return [diff.mean(), *np.quantile(means, [.025, .975])]
 
 
-def neural_scores(raw, mixed, y, keep, idx):
-    x = torch.from_numpy(np.concatenate([a[keep] for a in (raw, mixed)])).to(DEVICE)
-    target = torch.tensor(np.tile(y[keep], 2), device=DEVICE, dtype=torch.float32)
+def neural_scores(raw, mixed, y, keep, idx, extra=None, kernel=False):
+    train = (raw, mixed) if extra is None else (raw, mixed, extra)
+    x = torch.from_numpy(np.concatenate([a[keep] for a in train])).to(DEVICE)
+    target = torch.tensor(np.tile(y[keep], len(train)), device=DEVICE, dtype=torch.float32)
+    if kernel:
+        test = torch.from_numpy(np.concatenate([raw[idx], mixed[idx]])).to(DEVICE)
+        return kernel_scores(x, test, target)["quadratic"].reshape(2, len(idx))
     models = [fit(x, target, seed) for seed in SEEDS]
     out = []
     for a in (raw, mixed):
@@ -55,7 +60,10 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--native", action="store_true", help="Compare 336 against 504")
     parser.add_argument("--visual", action="store_true", help="Hold out whole visual clusters")
+    parser.add_argument("--extended", action="store_true", help="Compare kernels and extra training views with 336/504")
     args = parser.parse_args()
+    if args.extended:
+        args.native = True
     rows = rows_by_view()["train"]
     paths, labels = zip(*rows)
     y = np.array(labels)
@@ -74,6 +82,9 @@ def main():
     candidates = {"two_sizes": new, "high": high_only}
     if args.native:
         candidates["weighted"] = old.copy()
+    if args.extended:
+        extras = [cache(p+"extra", rows, "dino") for p in prefixes]
+        candidates = {key: old.copy() for key in ("quadratic_blend", "expanded", "combined_heads")}
     folds = []
     splits = strata(data.flat512.to_numpy())
     if args.visual:
@@ -87,14 +98,31 @@ def main():
         trees.fit(pd.concat([b.loc[keep] for b in blocks], ignore_index=True), np.tile(y[keep], 3))
         t = np.array([trees.predict_proba(b.iloc[idx])[:, 1] for b in (blocks[0], blocks[2])])
         low, high = [neural_scores(*pair, y, keep, idx) for pair in features]
-        old[:, idx] = (low+t)/2
-        new[:, idx] = (low+high+t)/3
-        high_only[:, idx] = (high+t)/2
-        if args.native:
-            candidates["weighted"][:, idx] = weighted_scales(t, low, high)
+        if args.extended:
+            reference = weighted_scales(t, low, high)
+            old[:, idx] = reference
+            quadratic = weighted_scales(t, *(neural_scores(*pair, y, keep, idx, kernel=True)
+                                              for pair in features))
+            expanded = weighted_scales(t, *(neural_scores(*pair, y, keep, idx, extra=extra)
+                                             for pair, extra in zip(features, extras)))
+            candidates["quadratic_blend"][:, idx] = (reference+quadratic)/2
+            candidates["expanded"][:, idx] = expanded
+            candidates["combined_heads"][:, idx] = (reference+quadratic+expanded)/3
+            gate = fit_gate(*(a[keep] for a in features[0]))
+            g = np.stack([gate.predict_proba(a[idx])[:, 1] for a in features[0]])
+            for name, values in routed(g, reference, candidates["combined_heads"][:, idx], expanded, t).items():
+                if name not in candidates:
+                    candidates[name] = np.full_like(old, np.nan)
+                candidates[name][:, idx] = values
+        else:
+            old[:, idx] = (low+t)/2
+            new[:, idx] = (low+high+t)/3
+            high_only[:, idx] = (high+t)/2
+            if args.native:
+                candidates["weighted"][:, idx] = weighted_scales(t, low, high)
         folds.append({key: [comparison(y[idx], a[idx], b[idx]) for a, b in zip(old, candidate)]
                       for key, candidate in candidates.items()})
-        print(fold, [(r["baseline"]["accuracy"], r["fusion"]["accuracy"]) for r in folds[-1]["high"]], flush=True)
+        print(fold, {k: [r["gained"]-r["lost"] for r in v] for k, v in folds[-1].items()}, flush=True)
     if not np.isfinite([old, *candidates.values()]).all():
         raise ValueError("Incomplete predictions")
     summary = {}
@@ -107,6 +135,8 @@ def main():
                                                  for d in (*diffs, diffs.mean(0))]
     print(summary, flush=True)
     filename = "crosscheck504.json" if args.native else "crosscheck.json"
+    if args.extended:
+        filename = "extended.json"
     if args.visual:
         filename = "visual_" + filename
     (ROOT / filename).write_text(json.dumps(dict(summary=summary, folds=folds), indent=2))

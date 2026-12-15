@@ -15,6 +15,12 @@ from texture_model import augmented, columns
 
 def transform(image, kind, seed=None):
     rng = np.random.default_rng(seed)
+    if kind == "webp":
+        small = cv2.resize(image, (352, 352), interpolation=cv2.INTER_AREA)
+        ok, buf = cv2.imencode(".webp", small, [cv2.IMWRITE_WEBP_QUALITY, 80])
+        if not ok:
+            raise ValueError("WebP encoding failed")
+        return cv2.resize(cv2.imdecode(buf, cv2.IMREAD_COLOR), (512, 512), interpolation=cv2.INTER_CUBIC)
     if kind == "mixed":
         size = int(rng.integers(224, 481))
         down = cv2.resize(image, (size, size), interpolation=cv2.INTER_AREA)
@@ -101,13 +107,16 @@ def main():
     group.add_argument("--augment", action="store_true")
     group.add_argument("--chain", action="store_true")
     group.add_argument("--mixed", action="store_true")
+    group.add_argument("--webp", action="store_true")
     args = parser.parse_args()
     cv2.setNumThreads(1)
     Path("outputs").mkdir(exist_ok=True)
     train, val = load_split()
     rng = np.random.default_rng(42)
     kinds = ("jpeg", "resize", "blur")
-    if args.augment:
+    if args.webp:
+        build(val, "webp", ["webp"]*len(val))
+    elif args.augment:
         build(train, "aug", rng.choice(kinds, len(train)))
     elif args.mixed:
         build(train, "mixed", ["mixed"]*len(train))

@@ -13,17 +13,19 @@ from confirm_fusion import comparison
 from fusion import DEVICE, ROOT, SEEDS, Head, average, cache, fit, predict, report, rows_by_view, texture, weighted_scales
 
 
-def heads(views, prefix, refit):
+def heads(views, prefix, refit, *, training=("train", "mixed"), tag=""):
+    if training != ("train", "mixed") and not tag:
+        raise ValueError("Alternative training views require a separate checkpoint tag")
     if refit:
-        x = np.concatenate([cache(prefix+k, views[k], "dino") for k in ("train", "mixed")])
+        x = np.concatenate([cache(prefix+k, views["train"], "dino") for k in training])
         x = torch.from_numpy(x).to(DEVICE)
-        y = torch.tensor([label for _, label in views["train"]]*2, device=DEVICE, dtype=torch.float32)
+        y = torch.tensor([label for _, label in views["train"]]*len(training), device=DEVICE, dtype=torch.float32)
         for seed in SEEDS:
             head = fit(x, y, seed)
-            torch.save(head.state_dict(), ROOT / f"dino_{prefix}{seed}.pt")
+            torch.save(head.state_dict(), ROOT / f"dino_{tag}{prefix}{seed}.pt")
     models = []
     for seed in SEEDS:
-        state = torch.load(ROOT / f"dino_{prefix}{seed}.pt", map_location="cpu", weights_only=True)
+        state = torch.load(ROOT / f"dino_{tag}{prefix}{seed}.pt", map_location="cpu", weights_only=True)
         head = Head(len(state["mean"]))
         head.load_state_dict(state)
         models.append(head.to(DEVICE).eval())

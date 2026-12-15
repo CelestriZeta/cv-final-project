@@ -9,12 +9,60 @@ from io import StringIO
 
 from confirm_fusion import comparison
 from crosscheck import grouped_interval, strata
-from deep_features import decode, tokens
+from deep_features import decode, extra_view, tokens
+from kernel_probe import fit_gate, kernel_scores, normalized, routed
+from refine import heads
+from scale_probe import features
 from fusion import Head, average, paired_delta, report, weighted_scales
 from probe_heads import select
 
 
 class FusionTests(unittest.TestCase):
+    def test_route_endpoints(self):
+        raw = np.zeros((10, 3))
+        gate = fit_gate(raw, raw+1)
+        self.assertGreater(gate.predict_proba(raw+1)[0, 1], gate.predict_proba(raw)[0, 1])
+        scores = routed(np.array([0., 1.]), .2, .4, .6, 1.)
+        np.testing.assert_allclose(scores["routed"], [.2, .4])
+        np.testing.assert_allclose(scores["light_routed"], [.2, .2])
+        np.testing.assert_allclose(scores["simple_routed"], [.2, .6])
+
+    def test_native_crop(self):
+        bgr = np.random.default_rng(10).integers(0, 256, (512, 512, 3), dtype=np.uint8)
+        raw = cv2.imencode(".png", bgr)[1].tobytes()
+        actual = decode((raw, "full", 0, 504), crop=True)
+        np.testing.assert_array_equal(actual, bgr[4:-4, 4:-4, ::-1])
+        with self.assertRaises(ValueError):
+            decode((raw, "full", 0, 518), crop=True)
+
+    def test_training_views(self):
+        image = np.random.default_rng(42).integers(0, 256, (512, 512, 3), dtype=np.uint8)
+        for i in range(8):
+            np.testing.assert_array_equal(extra_view(image, i), extra_view(image, i))
+        with self.assertRaises(ValueError):
+            heads({}, "504_", True, training=("train",))
+
+    def test_scale_difference(self):
+        x = np.array([[2., 3.]])
+        np.testing.assert_array_equal(features(x, 2*x, "delta"), x)
+        np.testing.assert_array_equal(features(x, 2*x, "joint"), [[4., 6., 2., 3.]])
+        with self.assertRaises(ValueError):
+            features(x, x[:, :1], "joint")
+
+    def test_kernel_training_statistics_and_solve(self):
+        x = torch.randn(8, 24, generator=torch.Generator().manual_seed(5))
+        z = x[:2]
+        train, target = normalized(x, z)
+        torch.testing.assert_close(train[:2], target)
+        torch.testing.assert_close(train.norm(dim=1), torch.ones(8))
+        y = torch.arange(8) % 2
+        actual = kernel_scores(x, z, y)
+        gram, cross = train @ train.T, target @ train.T
+        for name, weight in [("cosine", 0.), ("quadratic", .25)]:
+            coef = torch.linalg.solve(gram + weight*gram.square() + .05*torch.eye(8), 2*y.float()-1)
+            wanted = (5*((cross+weight*cross.square()) @ coef)).sigmoid()
+            np.testing.assert_allclose(actual[name], wanted.numpy(), atol=1e-6)
+
     def test_weighted_scales(self):
         np.testing.assert_allclose(weighted_scales(*np.eye(3)), [.4, .2, .4])
 

@@ -63,11 +63,32 @@ def tokens(net, x):
     return torch.cat(parts, dim=1)
 
 
-def decode(item):
+def extra_view(img, i):
+    """Independent training view with blur, JPEG and repeated resampling."""
+    rng = np.random.default_rng(81000+i)
+    op = int(rng.integers(4))
+    if op == 0:
+        return transform(img, "mixed", 81000+i)
+    if op == 1:
+        return transform(img, "jpeg", 81000+i)
+    if op == 2:
+        return transform(img, "blur", 81000+i)
+    return transform(transform(img, "jpeg", 81000+i), "mixed", 171000+i)
+
+
+def decode(item, crop=False):
     raw, view, i, size = item
     img = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
-    if view not in ("train", "full", "test"):
+    if view == "extra":
+        img = extra_view(img, i)
+    elif view not in ("train", "full", "test"):
         img = transform(img, view, i+42 if view == "mixed" else None)
+    if crop:
+        h, w = img.shape[:2]
+        if min(h, w) < size:
+            raise ValueError("Input is smaller than the requested crop")
+        top, left = (h-size)//2, (w-size)//2
+        return img[top:top+size, left:left+size, ::-1]
     return cv2.resize(img, (size, size), interpolation=cv2.INTER_AREA)[:, :, ::-1]
 
 
@@ -75,6 +96,7 @@ def decode(item):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--dino", action="store_true")
+    parser.add_argument("--crop", action="store_true", help="Center crop without interpolation")
     parser.add_argument("--flip", action="store_true", help="Cache horizontal flips separately")
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--size", type=int, choices=(224, 336, 504), default=224)
@@ -92,11 +114,18 @@ def main():
             net.to(memory_format=torch.channels_last)
     mean = torch.tensor([.485, .456, .406], device=device)
     std = torch.tensor([.229, .224, .225], device=device)
+    views = rows_by_view()
+    if args.views and "extra" in args.views:
+        views["extra"] = views["train"]
+    if args.views and "webp" in args.views:
+        views["webp"] = views["full"]
     with ThreadPoolExecutor(6) as workers:
-        for view, rows in rows_by_view().items():
+        for view, rows in views.items():
             if args.views and view not in args.views:
                 continue
             prefix = ("dino_" if args.dino else "") + ("flip_" if args.flip else "")
+            if args.crop:
+                prefix += "crop_"
             if args.size != 224:
                 prefix += f"{args.size}_"
             dest = ROOT / (prefix + view + ".npz")
@@ -111,7 +140,7 @@ def main():
                 for start in range(0, len(paths), args.batch_size):
                     jobs = [(archive.read(p), view, i, args.size)
                             for i, p in enumerate(paths[start:start+args.batch_size], start)]
-                    images = np.stack(list(workers.map(decode, jobs)))
+                    images = np.stack(list(workers.map(lambda job: decode(job, args.crop), jobs)))
                     x = torch.from_numpy(images).to(device)
                     x = ((x / 255. - mean) / std).permute(0, 3, 1, 2)
                     if args.flip:
