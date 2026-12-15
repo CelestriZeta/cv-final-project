@@ -6,9 +6,9 @@
 
 ## 线上基线与本地候选
 
-当前推荐 [Hybrid 五路融合](docs/HYBRID.md)，本地固定原图准确率 **99.25%**，相对[加权双尺度](docs/MULTISCALE.md)在平滑度、视觉、纹理三套四折复测中均有改善。已重算核对 `outputs/fusion/hybrid_candidate.csv`，尚未提交。训练和导出命令见实验记录。
+当前最佳 [Hybrid 五路融合](docs/HYBRID.md) 的 Kaggle 公开准确率为 **81.70%**，较 [DINOv2 336 与纹理融合](docs/FUSION.md) 提升 2.60 个百分点。训练和导出命令见实验记录。
 
-[DINOv2 336 与纹理融合](docs/FUSION.md)仍是 Kaggle 线上最佳，公开评测 **79.10%**。历史[自适应融合实验](docs/ROUTED.md)在平滑度分组综合持平。课程对外部预训练权重的许可仍需单独确认。
+Hybrid 本地固定原图准确率为 99.25%，相对[加权双尺度](docs/MULTISCALE.md)在平滑度、视觉、纹理三套四折复测中均有改善。历史[自适应融合实验](docs/ROUTED.md)在平滑度分组综合持平。课程对外部预训练权重的许可仍需单独确认。
 
 ## 快速开始
 

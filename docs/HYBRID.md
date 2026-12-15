@@ -1,6 +1,6 @@
 # Hybrid 提交候选
 
-2026-12-15。推荐优先线上验证 `outputs/fusion/hybrid_candidate.csv`。本地比较基准为[加权双尺度](MULTISCALE.md)，线上最佳仍是 336 版的 79.10%。本轮未提交比赛。
+2026-12-15。`outputs/fusion/hybrid_candidate.csv` 已提交 Kaggle，编号 59904644（ae1644f），状态 COMPLETE，公开准确率 **81.70%**。相对线上 336 版的 79.10% 净多答对 26 张。本地比较基准为[加权双尺度](MULTISCALE.md)。
 
 ## 选择依据
 
