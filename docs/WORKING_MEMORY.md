@@ -4,7 +4,7 @@
 
 ## 当前状态
 
-- 2026-12-15 [Compact LoRA 自适应融合版](ADAPTIVE.md) 优先线上验证，尚未提交。固定原图 99.69%，综合 99.22%，随机 WebP 96.31%，加噪 JPEG 97.38%。相对原 LoRA 平滑度、视觉、纹理、饱和度四折综合提升 0.117、0.281、0.070、0.148 个百分点，仅视觉综合区间严格高于零。平滑度另两个种子也有改善。裁剪锐化净少答对 1 张。种子 42 的 `outputs/fusion/compact_aug420_adaptive_detail_1_candidate.csv` 两次重算一致，相对原 LoRA 改变 50 条。划分、训练、验证和复现命令见实验记录。
+- 2026-12-15 [Compact LoRA 自适应融合版](ADAPTIVE.md) 提交 59909839（99b5cd3），COMPLETE，公开分数 0.80500。比原 LoRA 低 0.80 个百分点，比 Hybrid 低 1.20 个百分点。固定原图 99.69%，综合 99.22%，随机 WebP 96.31%，加噪 JPEG 97.38%。相对原 LoRA 平滑度、视觉、纹理、饱和度四折综合提升 0.117、0.281、0.070、0.148 个百分点，仅视觉综合区间严格高于零。平滑度另两个种子也有改善。裁剪锐化净少答对 1 张。种子 42 的 `outputs/fusion/compact_aug420_adaptive_detail_1_candidate.csv` 两次重算一致，相对原 LoRA 改变 50 条。划分、训练、验证和复现命令见实验记录。
 
 - 2026-12-15 [Compact LoRA WebP 专项版](CODEC.md) 完成两组直接重训对照、条件融合及三种子复测。固定和随机 WebP 分别净多答对 21、44 张，固定综合 99.05% 持平，平滑度四折三个种子均小幅下降，区间含零。数据版本、命令和局限见实验记录。种子 42 的 `outputs/fusion/compact_aug420_codec_router_1_candidate.csv` 两次独立推理一致，与原 LoRA 相差 16 条，未提交。
 
@@ -48,7 +48,7 @@
 ## 下一步建议
 
 1. 先核实课程对外部权重的许可。未获新的用户授权前仅做本地验证。不要重复上传已评测的文件。
-2. 线上最佳仍为 Hybrid。获授权后用 `python compact_predict.py outputs/fusion/adaptive_detail.pt --verify` 核对自适应融合版，优先验证此版。后续关注纹理分组压缩视图和链式压缩的小幅回退。
+2. 保留 Hybrid 为线上最佳，原 Compact LoRA 为精简基线。Adaptive 的四套本地分组增益均未转化为线上提升。后续优先复核分布差异和分支泛化能力，避免单凭同一批图片上的增强结果选择提交。
 3. 课程依据可回查 Lecture 2 第 42–55 页（滤波与纹理）、Lecture 4 第 87–89 页（EfficientNet）和 Lecture 7 第 36–45 页（数据偏差）。
 
 ## 待确认

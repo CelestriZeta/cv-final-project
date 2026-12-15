@@ -65,4 +65,4 @@ python compact_predict.py outputs/fusion/adaptive_detail.pt --verify
 
 首版对照使用 `python adaptive_lora.py --fixed` 和 `python adaptive_lora.py`，审计时把 `--detail` 换成 `--adaptive`。报告位于 `outputs/fusion/adaptive_detail*.json`。
 
-推荐一次线上验证，尚未提交。候选 `outputs/fusion/compact_aug420_adaptive_detail_1_candidate.csv` 从测试 ZIP 重算两次一致，真实 519、AI 481。相对原 LoRA、WebP 专项和 Hybrid 分别改变 50、34、70 条。SHA-256 为 `87ca5408160f8ad0a70ef051664f5072451a3016aacb79921992806bd6bd48d0`。
+2026-12-15 提交 59909839（99b5cd3），COMPLETE，公开准确率 **80.50%**。相比原 LoRA，50 条差异中改对 21 张、改错 29 张，净少答对 8 张。低于 Hybrid 1.20 个百分点。仅凭总分无法定位具体误判或归因到单个分支。候选 `outputs/fusion/compact_aug420_adaptive_detail_1_candidate.csv` 从测试 ZIP 重算两次一致，真实 519、AI 481。相对原 LoRA、WebP 专项和 Hybrid 分别改变 50、34、70 条。SHA-256 为 `87ca5408160f8ad0a70ef051664f5072451a3016aacb79921992806bd6bd48d0`。
