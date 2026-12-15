@@ -120,10 +120,28 @@ def codec_view(img, i):
     return cv2.resize(cv2.imdecode(buf, cv2.IMREAD_COLOR), (512, 512), interpolation=up)
 
 
+def detail_view(img, i):
+    """Vary edge strength and sensor noise before encoding a training image."""
+    rng = np.random.default_rng(960000+i)
+    side = int(rng.integers(240, 505))
+    small = cv2.resize(img, (side, side), interpolation=cv2.INTER_AREA)
+    gain = float(rng.uniform(.15, 1.1))
+    blur = cv2.GaussianBlur(small, (5, 5), float(rng.uniform(.6, 1.6)))
+    small = cv2.addWeighted(small, 1+gain, blur, -gain, 0)
+    if rng.random() < .6:
+        noise = rng.normal(0., rng.uniform(.5, 4.), small.shape).astype(np.float32)
+        small = np.clip(small+noise, 0, 255).astype(np.uint8)
+    encoded = transform(small, "jpeg", 970000+i)
+    interp = int(rng.choice([cv2.INTER_LINEAR, cv2.INTER_CUBIC, cv2.INTER_LANCZOS4]))
+    return cv2.resize(encoded, (512, 512), interpolation=interp)
+
+
 def decode(item, crop=False):
     raw, view, i, size = item
     img = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
-    if view == "codec":
+    if view == "detail":
+        img = detail_view(img, i)
+    elif view == "codec":
         img = codec_view(img, i)
     elif view == "soft":
         img = soft_view(img, i)
@@ -168,6 +186,8 @@ def main():
     mean = torch.tensor([.485, .456, .406], device=device)
     std = torch.tensor([.229, .224, .225], device=device)
     views = rows_by_view()
+    if args.views and "detail" in args.views:
+        views["detail"] = views["train"]
     if args.views and "codec" in args.views:
         views["codec"] = views["train"]
     if args.views and "extra" in args.views:

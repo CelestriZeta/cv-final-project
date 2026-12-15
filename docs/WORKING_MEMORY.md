@@ -4,6 +4,8 @@
 
 ## 当前状态
 
+- 2026-12-15 [Compact LoRA 自适应融合版](ADAPTIVE.md) 优先线上验证，尚未提交。固定原图 99.69%，综合 99.22%，随机 WebP 96.31%，加噪 JPEG 97.38%。相对原 LoRA 平滑度、视觉、纹理、饱和度四折综合提升 0.117、0.281、0.070、0.148 个百分点，仅视觉综合区间严格高于零。平滑度另两个种子也有改善。裁剪锐化净少答对 1 张。种子 42 的 `outputs/fusion/compact_aug420_adaptive_detail_1_candidate.csv` 两次重算一致，相对原 LoRA 改变 50 条。划分、训练、验证和复现命令见实验记录。
+
 - 2026-12-15 [Compact LoRA WebP 专项版](CODEC.md) 完成两组直接重训对照、条件融合及三种子复测。固定和随机 WebP 分别净多答对 21、44 张，固定综合 99.05% 持平，平滑度四折三个种子均小幅下降，区间含零。数据版本、命令和局限见实验记录。种子 42 的 `outputs/fusion/compact_aug420_codec_router_1_candidate.csv` 两次独立推理一致，与原 LoRA 相差 16 条，未提交。
 
 - 2026-12-15 [Compact 420 共享编码 LoRA](FINETUNE.md)完成训练、冻结对照和两次独立推理。清单版本、命令、分组及配对区间见实验记录。种子 42 的平滑度、视觉、纹理四折综合相对 Compact 分别提升 0.23、0.06、0.16 个百分点，视觉区间包含零。相对 Hybrid 提升 0.55、0.47、0.43 个百分点。平滑度分组用种子 17、91 复测均有改善。固定验证综合回退 0.09 个百分点，随机 WebP 少答对 5 张。重算核对 `outputs/fusion/compact_aug420_shared_lora_1_candidate.csv`，真实 505、AI 495。提交 59907661（d39d4ca），COMPLETE，公开分数 0.81300，比原 Compact 高 0.50 个百分点，比 Hybrid 低 0.40 个百分点。
@@ -18,7 +20,7 @@
 - 已有[五折评估入口](../texture_probe.py)、[四种分类模型](../ai_detection/models/detector.py)、[训练入口](../train.py)和[预测脚本](../predict.py)。
 - RGB 第 13 轮最佳权重已生成 submissions/submission.csv，模板顺序和 1,000 行校验通过，预测真实 736、AI 264。Kaggle CLI 位于项目 .venv。2026-12-14 已提交一次，编号 59865783，状态 COMPLETE，公开分数 0.49600，比本地验证低 29.65 个百分点。后续优先复核推理一致性和数据分布，未经授权不要再次提交。
 - 本机已用 Conda 环境 `ml`（Python 3.12）验证，原始数据在 `data/ai_detection/`，可直接读取 ZIP。其他环境按 [README](../README.md) 准备。
-- 最近 48 项单元测试通过，纹理小样本流程检查通过。使用清单版本全量训练集，128 位 dHash 距离 ≤ 4 得到 8,000 组，未检出近重复。种子 42，训练 6,400、验证 1,600，各自类别均衡。
+- 最近 51 项单元测试通过，纹理小样本流程检查通过。使用清单版本全量训练集，128 位 dHash 距离 ≤ 4 得到 8,000 组，未检出近重复。种子 42，训练 6,400、验证 1,600，各自类别均衡。
 - 2026-12-15 新增 DINOv2-Base 336 与局部残差。Hybrid 固定原图 1588/1600，WebP 94.56%。对原加权版的三种四折综合提升 1.28 至 1.43 个百分点，最平滑组原图和缩放压缩分别净多答对 7、36 张。outputs/fusion/hybrid_candidate.csv 已重算核对，真实 489、AI 511，与线上 336 版相差 92 条。权重版本、训练配置、复现命令与局限见 HYBRID.md。
 - 2026-12-15 复测裁剪、跨尺度差、分类头分训、额外增强、核岭回归和自适应融合。routed 相比原加权版固定原图同为 1579/1600，视觉分组缩放压缩净多答对 40/6400，WebP 净多答对 10/1600。平滑度分组综合持平，最平滑组原图和压缩图分别少答对 7、6 张。outputs/fusion/routed_candidate.csv 已重算核并重载分类头核对，与原加权版有 19 条差异。配置、区间和命令见 ROUTED.md。
 - 本地候选 outputs/fusion/weighted_336_504_candidate.csv 已重载验证，预测真实 483、AI 517，与已提交 336 版有 36 条差异。固定原图 1579/1600，视觉分组复测原图和缩放压缩分别净多答对 31、33 张。尚未提交。详见 MULTISCALE.md。
@@ -46,7 +48,7 @@
 ## 下一步建议
 
 1. 先核实课程对外部权重的许可。未获新的用户授权前仅做本地验证。不要重复上传已评测的文件。
-2. 线上最佳仍为 Hybrid。WebP 专项版获授权后可用 `python compact_predict.py outputs/fusion/codec_router.pt --verify` 核对。后续检查专项头在固定 WebP 增加的 AI 漏检，以及平滑度四折的轻微回退。
+2. 线上最佳仍为 Hybrid。获授权后用 `python compact_predict.py outputs/fusion/adaptive_detail.pt --verify` 核对自适应融合版，优先验证此版。后续关注纹理分组压缩视图和链式压缩的小幅回退。
 3. 课程依据可回查 Lecture 2 第 42–55 页（滤波与纹理）、Lecture 4 第 87–89 页（EfficientNet）和 Lecture 7 第 36–45 页（数据偏差）。
 
 ## 待确认

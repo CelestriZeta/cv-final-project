@@ -25,6 +25,12 @@ def predict_zip(bundle, rows, batch, *, audit=None):
     net = encoders(True, base=True)["dino"].to(DEVICE).eval()
     reference = None
     router = None
+    experts = None
+    if "experts" in bundle:
+        from adaptive_lora import Experts
+        experts = Experts()
+        experts.load_state_dict(bundle["experts"])
+        experts.to(DEVICE).eval()
     if "router" in bundle:
         from codec_router import Router
         router = Router(len(bundle["router"]["mean"]))
@@ -89,7 +95,9 @@ def predict_zip(bundle, rows, batch, *, audit=None):
             prob = torch.stack([m(inputs).sigmoid() for m in models]).mean(0)
             if ref_score is not None:
                 prob = (prob + ref_score)/2
-            if router is not None:
+            if experts is not None:
+                ref_score, prob = prob, experts(shared, prob, router)
+            elif router is not None:
                 ref_score, prob = prob, router.route(shared, prob)
             if audit is not None:
                 prob = torch.stack([ref_score, prob], 1)

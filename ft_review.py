@@ -11,6 +11,7 @@ from deep_features import rows_by_view
 from compact_fusion import cached_fold
 from crosscheck import grouped_interval
 from domain_probe import baseline, hybrid, read, summarize
+from finetune import partition
 from fusion import DEVICE, ROOT, paired_delta, predict, report
 
 
@@ -20,7 +21,7 @@ def name(seed, frozen=False):
 
 
 def fold_scores(rows, tag, seed, frozen=False):
-    fold, groups, _ = baseline(tag, rows)
+    fold, groups = partition(tag, rows)
     with np.load(ROOT / f"{name(seed, frozen)}_{tag}.npz") as f:
         if (f["paths"].tolist() != [p for p, _ in rows] or not np.array_equal(f["fold"], fold)
                 or f["compact"].shape != (2,len(rows)) or f["tuned"].shape != (2,len(rows))):

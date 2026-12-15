@@ -159,6 +159,21 @@ def infer(data, ids, models, number):
     return torch.cat(scores).cpu().numpy()
 
 
+def partition(tag, rows):
+    if tag != "saturation":
+        return baseline(tag, rows)[:2]
+    import pandas as pd
+    from crosscheck import strata
+    frame = pd.read_csv(ROOT.parent/"distribution.csv", usecols=["path", "saturation"])
+    values = frame.set_index("path").loc[[p for p, _ in rows], "saturation"].to_numpy()
+    if len(values) != len(rows) or not np.isfinite(values).all():
+        raise ValueError("Missing or duplicate saturation values")
+    fold = np.empty(len(rows), dtype=int)
+    for i, ids in enumerate(strata(values)):
+        fold[ids] = i
+    return fold, np.arange(len(rows))
+
+
 def oof(views, data, original, args):
     rows = views["train"]
     x, _, target = data
@@ -168,7 +183,7 @@ def oof(views, data, original, args):
         ref_x = torch.cat([x[:2*len(rows)], torch.from_numpy(extra).to(DEVICE)])
     y = target[:len(rows)].cpu().numpy()
     for tag in args.tags:
-        fold, groups, _ = baseline(tag, rows)
+        fold, groups = partition(tag, rows)
         old = np.full((2, len(rows)), np.nan)
         new = old.copy()
         for i in range(4):
@@ -220,7 +235,7 @@ def main():
     parser.add_argument("--lr", type=float, default=2e-5)
     parser.add_argument("--lora", action="store_true")
     parser.add_argument("--soft", action="store_true")
-    parser.add_argument("--tags", nargs="+", default=["smooth"], choices=("smooth","visual","texture"))
+    parser.add_argument("--tags", nargs="+", default=["smooth"], choices=("smooth","visual","texture","saturation"))
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--last", action="store_true")
     mode.add_argument("--fixed", action="store_true")

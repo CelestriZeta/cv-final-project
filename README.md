@@ -6,6 +6,8 @@
 
 ## 线上基线与本地候选
 
+优先验证 [Compact LoRA 自适应融合版](docs/ADAPTIVE.md)。复用同一主干的局部残差和浅层特征，四套分组综合相对原 LoRA 提高 0.07 至 0.28 个百分点，原图、加噪 JPEG 和 WebP 均有改善。尚未线上验证。
+
 [Compact LoRA WebP 专项版](docs/CODEC.md) 保留原模型，复用同一组特征对疑似经过 WebP 处理的图像调整分数。随机 WebP 验证从 93.56% 提高至 96.31%，常规四折结果未显示稳定提升。尚未线上验证。
 
 [Compact 420 共享编码 LoRA](docs/FINETUNE.md) 保留原单头，增加第 6 块微调分支。Kaggle 公开准确率 **81.30%**，较原 Compact 提高 0.50 个百分点，低于 Hybrid 0.40 个百分点。
