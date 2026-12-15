@@ -65,13 +65,17 @@ def spatial_rms(patches, side):
 
 def tokens(net, x, spatial=False):
     states = net(pixel_values=x, output_hidden_states=True).hidden_states
+    return pool_states(states, spatial, x.shape[-1]//14 if spatial else None)
+
+
+def pool_states(states, spatial=False, side=None):
     parts = []
     for layer in (3, 6, 9, 12):
         h = states[layer].float()
         var, mean = torch.var_mean(h[:, 1:], dim=1, correction=0)
         parts.extend([h[:, 0], mean, (var + 1e-6).sqrt()])
         if spatial:
-            parts.append(spatial_rms(h[:, 1:], x.shape[-1]//14))
+            parts.append(spatial_rms(h[:, 1:], side))
     return torch.cat(parts, dim=1)
 
 
